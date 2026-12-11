@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>项目结算计算器</title>
+<style>
+:root{--ink:#1a1a1a;--sub:#666;--line:#e3e3e3;--bg:#fff;--soft:#f6f7f9;--accent:#0b6bcb;--warn:#c0392b}
+*{box-sizing:border-box}
+body{margin:0;padding:28px 32px 80px;font:14px/1.65 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif;color:var(--ink);background:var(--bg)}
+h1{font-size:22px;margin:0 0 4px;font-weight:650}
+h2{font-size:15px;margin:34px 0 10px;padding-bottom:6px;border-bottom:1px solid var(--line);font-weight:650}
+.meta{color:var(--sub);font-size:12.5px;margin-bottom:18px}
+table{border-collapse:collapse;width:100%;margin:8px 0 4px}
+th,td{border:1px solid var(--line);padding:6px 9px;text-align:left;font-size:13px}
+th{background:var(--soft);font-weight:600;white-space:nowrap}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+td.mid,th.mid{text-align:center}
+input[type=number]{width:66px;padding:3px 5px;border:1px solid var(--line);border-radius:3px;text-align:right;font:inherit;font-variant-numeric:tabular-nums}
+input[type=number]:focus{outline:2px solid #cfe3fb;border-color:var(--accent)}
+input[type=text]{padding:3px 6px;border:1px solid var(--line);border-radius:3px;font:inherit;width:100%}
+.bar{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin:10px 0;padding:10px 12px;background:var(--soft);border-radius:6px}
+.bar label{font-size:12.5px;color:var(--sub)}
+.bar b{font-variant-numeric:tabular-nums}
+.kpi{display:flex;gap:28px;flex-wrap:wrap;margin:12px 0 6px;padding:14px 16px;background:var(--soft);border-radius:6px}
+.kpi div{min-width:110px}
+.kpi .k{font-size:11.5px;color:var(--sub);letter-spacing:.02em}
+.kpi .v{font-size:19px;font-weight:650;font-variant-numeric:tabular-nums}
+.amt{font-weight:650;font-variant-numeric:tabular-nums}
+.pct{color:var(--sub);font-variant-numeric:tabular-nums}
+.hi{color:var(--accent)}
+.warnbox{color:var(--warn);font-size:12.5px;margin-top:6px}
+.note{color:var(--sub);font-size:12px;margin:6px 0 0}
+button{padding:5px 12px;border:1px solid var(--line);background:#fff;border-radius:5px;font:inherit;cursor:pointer}
+button:hover{border-color:var(--accent);color:var(--accent)}
+tr.total td{background:var(--soft);font-weight:650}
+.scroll{overflow-x:auto}
+@media print{body{padding:0}button,.bar{display:none}input{border:none;background:none}}
+</style>
+</head>
+<body>
+
+<h1>项目结算计算器</h1>
+<div class="meta">四维定档法 → 权重 → 加权人天 → 分润。改任何一个数字都会立即重算。</div>
+
+<h2>一、工作类型权重</h2>
+<p class="note">每维 1–5 分。能力门槛 35% · 不可替代性 30% · 结果责任 25% · 价值直接性 10%。权重以最低分项归一为 1.00。</p>
+<div class="scroll">
+<table id="wtable">
+<thead><tr>
+  <th>工作类型</th><th class="mid">能力门槛</th><th class="mid">不可替代性</th><th class="mid">结果责任</th><th class="mid">价值直接性</th>
+  <th class="num">得分</th><th class="num">权重</th>
+</tr></thead>
+<tbody></tbody>
+</table>
+</div>
+<div class="warnbox" id="warn-weight"></div>
+
+<h2>二、人天与分润</h2>
+<div class="bar">
+  <label>可分配金额 <input type="number" id="amount" value="91000" step="1000" style="width:100px"></label>
+  <label>公积金比例 % <input type="number" id="reserve" value="3" step="1" min="0" max="20" style="width:56px"></label>
+  <label>单人封顶 % <input type="number" id="cap" value="50" step="5" min="0" max="100" style="width:56px"></label>
+  <button id="add-person">+ 加一个人</button>
+  <button id="reset">重置</button>
+</div>
+
+<div class="kpi">
+  <div><div class="k">参与分配</div><div class="v" id="k-amount">—</div></div>
+  <div><div class="k">加权人天合计</div><div class="v" id="k-wd">—</div></div>
+  <div><div class="k">单价（元/加权人天）</div><div class="v" id="k-price">—</div></div>
+  <div><div class="k">最高占比</div><div class="v" id="k-max">—</div></div>
+</div>
+
+<div class="scroll">
+<table id="ptable">
+<thead><tr><th>人</th><th class="num">原始人天</th><th class="num">加权人天</th><th class="num">分润（元）</th><th class="num">占比</th><th></th></tr></thead>
+<tbody></tbody>
+<tfoot></tfoot>
+</table>
+</div>
+<div class="warnbox" id="warn-cap"></div>
+
+<h2>三、按类型填报（改这里的人天）</h2>
+<div class="scroll">
+<table id="dtable">
+<thead><tr><th>人</th><th>类型</th><th class="num">人天</th><th class="num">权重</th><th class="num">加权人天</th></tr></thead>
+<tbody></tbody>
+</table>
+</div>
+<button id="add-row" style="margin-top:8px">+ 加一行</button>
+
+<h2>四、敏感性</h2>
+<div class="bar">
+  <label>调 <select id="sens-type"></select> 的人天：</label>
+  <span id="sens-vals"></span>
+</div>
+<div class="scroll">
+<table id="stable">
+<thead></thead><tbody></tbody>
+</table>
+</div>
+
+<script>
+const DIM = {"能力门槛":0.35,"不可替代性":0.30,"结果责任":0.25,"价值直接性":0.10};
+const DIMNAMES = Object.keys(DIM);
+
+// 初始数据：中艺项目
+let types = {
+  "项目策划运营":{能力门槛:5,不可替代性:5,结果责任:5,价值直接性:4},
+  "课程研发":{能力门槛:5,不可替代性:5,结果责任:4,价值直接性:5},
+  "线下授课":{能力门槛:4,不可替代性:4,结果责任:5,价值直接性:5},
+  "线下带教":{能力门槛:4,不可替代性:4,结果责任:4,价值直接性:4},
+  "线下场景共创":{能力门槛:4,不可替代性:4,结果责任:3,价值直接性:4},
+  "线上授课":{能力门槛:4,不可替代性:3,结果责任:4,价值直接性:4},
+  "评估评审":{能力门槛:4,不可替代性:3,结果责任:3,价值直接性:3},
+  "线上带教":{能力门槛:3,不可替代性:3,结果责任:3,价值直接性:3},
+  "视频拍摄剪辑":{能力门槛:3,不可替代性:2,结果责任:2,价值直接性:3},
+  "线下驻场支撑":{能力门槛:2,不可替代性:2,结果责任:2,价值直接性:2}
+};
+let rows = [
+  ["月夜","线下授课",5],
+  ["月夜","线下场景共创",2.75],
+  ["月夜","课程研发",8],
+  ["月夜","评估评审",6],
+  ["月夜","线上带教",3.4],
+  ["木兰","项目策划运营",15],
+  ["木兰","线下授课",3.5],
+  ["木兰","线下场景共创",2],
+  ["木兰","评估评审",2],
+  ["木兰","线下带教",1],
+  ["子枝","线下驻场支撑",8],
+  ["夏花","线上授课",0.5],
+  ["夏花","线下带教",1],
+  ["夏花","评估评审",1.5],
+  ["夏花","视频拍摄剪辑",2],
+  ["张巍","评估评审",1.5],
+  ["龙飞","线下驻场支撑",0.5]
+];
+
+const $ = s => document.querySelector(s);
+const fmt = n => Math.round(n).toLocaleString("zh-CN");
+const score = d => DIMNAMES.reduce((s,k)=>s+(+d[k]||0)*DIM[k],0)/DIMNAMES.reduce((s,k)=>s+DIM[k],0);
+function weights(){
+  const sc = {}; for(const t in types) sc[t] = score(types[t]);
+  const base = Math.min(...Object.values(sc).filter(v=>v>0)) || 1;
+  const w = {}; for(const t in sc) w[t] = +(sc[t]/base).toFixed(2);
+  return {w, sc};
+}
+
+function renderWeights(){
+  const {w, sc} = weights();
+  const tb = $("#wtable tbody"); tb.innerHTML = "";
+  for(const t in types){
+    const tr = document.createElement("tr");
+    tr.innerHTML = `<td>${t}</td>` + DIMNAMES.map(k=>
+      `<td class="mid"><input type="number" min="1" max="5" step="1" value="${types[t][k]}" data-t="${t}" data-k="${k}"></td>`
+    ).join("") + `<td class="num">${sc[t].toFixed(2)}</td><td class="num amt">${w[t].toFixed(2)}</td>`;
+    tb.appendChild(tr);
+  }
+  tb.querySelectorAll("input").forEach(inp=>{
+    inp.oninput = e=>{
+      const v = Math.max(1, Math.min(5, +e.target.value||1));
+      types[e.target.dataset.t][e.target.dataset.k] = v;
+      renderWeights(); render();
+    };
+  });
+  const vals = Object.values(w);
+  $("#warn-weight").textContent = `区间 ${Math.min(...vals).toFixed(2)} – ${Math.max(...vals).toFixed(2)}（${(Math.max(...vals)/Math.min(...vals)).toFixed(2)} 倍）`;
+}
+
+function renderDaily(){
+  const tb = $("#dtable tbody"); tb.innerHTML = "";
+  const {w} = weights();
+  rows.forEach((r,i)=>{
+    const tr = document.createElement("tr");
+    const opts = Object.keys(types).map(t=>`<option${t===r[1]?" selected":""}>${t}</option>`).join("");
+    tr.innerHTML = `<td><input type="text" value="${r[0]}" data-i="${i}" data-f="0" style="width:74px"></td>
+      <td><select data-i="${i}" data-f="1" style="font:inherit;padding:3px 4px;border:1px solid var(--line);border-radius:3px">${opts}</select></td>
+      <td class="num"><input type="number" min="0" step="0.25" value="${r[2]}" data-i="${i}" data-f="2"></td>
+      <td class="num">${(w[r[1]]||0).toFixed(2)}</td>
+      <td class="num">${(r[2]*(w[r[1]]||0)).toFixed(2)}</td>`;
+    tb.appendChild(tr);
+  });
+  tb.querySelectorAll("input,select").forEach(el=>{
+    el.oninput = el.onchange = e=>{
+      const i = +e.target.dataset.i, f = +e.target.dataset.f;
+      rows[i][f] = f===2 ? (+e.target.value||0) : e.target.value;
+      render();
+    };
+  });
+}
+
+function render(){
+  const {w} = weights();
+  const total = +$("#amount").value||0;
+  const resRate = Math.max(0,Math.min(20, +$("#reserve").value||0))/100;
+  const capRate = Math.max(0,Math.min(100, +$("#cap").value||0))/100;
+  const reserve = total*resRate;
+  const pool = total - reserve;
+
+  const per = {};
+  rows.forEach(([p,t,d])=>{
+    per[p] = per[p] || {days:0, wd:0};
+    per[p].days += d;
+    per[p].wd += d*(w[t]||0);
+  });
+  const tw = Object.values(per).reduce((s,x)=>s+x.wd,0);
+  const price = tw>0 ? pool/tw : 0;
+
+  $("#k-amount").textContent = fmt(pool) + (reserve>0 ? `（预留 ${fmt(reserve)}）` : "");
+  $("#k-wd").textContent = tw.toFixed(2);
+  $("#k-price").textContent = fmt(price);
+
+  const list = Object.entries(per).map(([p,x])=>({p, ...x, amt:x.wd*price, pct:pool>0?x.wd*price/pool:0}))
+                    .sort((a,b)=>b.amt-a.amt);
+  $("#k-max").textContent = list.length ? (list[0].pct*100).toFixed(1)+"%　"+list[0].p : "—";
+
+  const tb = $("#ptable tbody"); tb.innerHTML = "";
+  list.forEach(x=>{
+    const over = capRate>0 && x.pct>capRate;
+    const tr = document.createElement("tr");
+    tr.innerHTML = `<td>${x.p}</td><td class="num">${x.days.toFixed(2)}</td><td class="num">${x.wd.toFixed(2)}</td>
+      <td class="num amt ${over?"hi":""}">${fmt(x.amt)}</td><td class="num pct">${(x.pct*100).toFixed(1)}%</td><td></td>`;
+    tb.appendChild(tr);
+  });
+  $("#ptable tfoot").innerHTML = `<tr class="total"><td>合计</td>
+    <td class="num">${list.reduce((s,x)=>s+x.days,0).toFixed(2)}</td>
+    <td class="num">${tw.toFixed(2)}</td><td class="num">${fmt(pool)}</td><td class="num">100%</td><td></td></tr>`;
+
+  const overs = list.filter(x=>capRate>0 && x.pct>capRate);
+  $("#warn-cap").textContent = capRate>0
+    ? (overs.length ? `超出封顶 ${(capRate*100).toFixed(0)}%：` + overs.map(x=>`${x.p} ${(x.pct*100).toFixed(1)}%（超 ${fmt(x.amt-pool*capRate)} 元）`).join("；")
+                    : `单人封顶 ${(capRate*100).toFixed(0)}%：未触发`)
+    : "";
+
+  // 敏感性
+  const sel = $("#sens-type");
+  const cur = sel.value;
+  sel.innerHTML = Object.keys(types).map(t=>`<option${t===cur?" selected":""}>${t}</option>`).join("");
+  const target = sel.value || "项目策划运营";
+  const cands = [10,12,14,15,16,18,20];
+  $("#sens-vals").textContent = cands.join(" / ");
+  const th = $("#stable thead"), tbody = $("#stable tbody");
+  th.innerHTML = "<tr><th>"+target+" 人天</th>" + list.map(x=>`<th class="num">${x.p}</th>`).join("") + "</tr>";
+  tbody.innerHTML = cands.map(v=>{
+    // 把所有人的该类型人天统一替为该值，重算
+    const per3 = {};
+    rows.forEach(([p,t,d])=>{
+      per3[p] = per3[p] || {days:0, wd:0};
+      const dd = (t===target) ? v : d;
+      per3[p].days += dd; per3[p].wd += dd*(w[t]||0);
+    });
+    const tw3 = Object.values(per3).reduce((s,x)=>s+x.wd,0);
+    const pr3 = tw3>0 ? pool/tw3 : 0;
+    return `<tr><td>${v}</td>` + list.map(x=>{
+      const a = (per3[x.p]?per3[x.p].wd:0)*pr3;
+      return `<td class="num ${Math.abs(v-15)<=1?"hi":""}">${fmt(a)}</td>`;
+    }).join("") + "</tr>";
+  }).join("");
+  sel.onchange = render;
+}
+
+$("#add-person").onclick = ()=>{ rows.push(["新成员", Object.keys(types)[0], 1]); renderDaily(); render(); };
+$("#add-row").onclick = ()=>{ rows.push(["新成员", Object.keys(types)[0], 1]); renderDaily(); render(); };
+$("#reset").onclick = ()=>{ location.reload(); };
+["amount","reserve","cap"].forEach(id=>$("#"+id).oninput = render);
+
+renderWeights(); renderDaily(); render();
+</script>
+</body>
+</html>
